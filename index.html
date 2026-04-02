@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DJI BATTERY CRACK - SID EDITION v25.FINAL</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; padding: 10px; margin: 0; }
+        h1 { color: #8fce00; font-size: 22px; margin: 10px 0; text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 0 10px #8fce00; cursor: pointer; }
+        .main-wrapper { display: flex; gap: 15px; width: 98%; max-width: 1150px; background: #1a1a1a; padding: 15px; border: 1px solid #444; box-shadow: 0 0 20px rgba(0,0,0,0.5); filter: blur(5px); pointer-events: none; transition: 0.5s; }
+        .unlocked { filter: blur(0); pointer-events: auto; }
+        
+        /* Login Overlay */
+        #login-box { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #222; padding: 30px; border: 2px solid #8fce00; z-index: 1000; text-align: center; box-shadow: 0 0 30px #8fce00; }
+        #login-box input { padding: 10px; width: 200px; background: #000; border: 1px solid #8fce00; color: #8fce00; text-align: center; margin-bottom: 15px; }
+
+        .control-panel { width: 380px; display: flex; flex-direction: column; gap: 12px; }
+        .group-box { border: 1px solid #777; padding: 15px 10px 10px 10px; position: relative; flex: 1; margin-top: 10px; background: #222; }
+        .group-box::before { content: attr(data-title); position: absolute; top: -10px; left: 10px; background: #222; padding: 0 5px; font-size: 11px; color: #8fce00; font-weight: bold; }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        button { background: #e1e1e1; color: #000; border: 1px solid #666; padding: 8px; cursor: pointer; font-size: 11px; font-weight: bold; transition: 0.2s; text-transform: uppercase; }
+        button:hover { background: #8fce00; color: #000; box-shadow: 0 0 10px #8fce00; }
+        .btn-connect { background: #4a90e2; color: white; border: none; }
+        .terminal-container { flex-grow: 1; display: flex; flex-direction: column; }
+        .terminal { background: #000; border: 1px solid #555; height: 580px; padding: 10px; font-family: 'Courier New', monospace; font-size: 13px; color: #00ff00; overflow-y: auto; box-shadow: inset 0 0 15px #000; line-height: 1.4; white-space: pre-wrap; }
+        .status-text { font-size: 13px; font-weight: bold; padding: 5px; background: #333; border-radius: 4px; display: block; margin-bottom: 5px; }
+        .active-text { color: #00ff00; } .expired-text { color: #ff0000; }
+        input[type="number"] { width: 92%; padding: 5px; background: #000; border: 1px solid #8fce00; color: #8fce00; font-weight: bold; text-align: center; margin-bottom: 5px; }
+        
+        #admin-panel { display: none; background: #333; padding: 10px; margin-top: 10px; border: 1px dashed red; }
+    </style>
+</head>
+<body>
+
+    <h1 onclick="toggleAdmin()">DJI BATTERY SERVICE TOOL: SID EDITION</h1>
+
+    <div id="login-box">
+        <h3>ENTER ACTIVATION KEY</h3>
+        <input type="text" id="key-input" placeholder="XXXX-XXXX-XXXX"> <br>
+        <button onclick="checkKey()">LOGIN TO SYSTEM</button>
+    </div>
+
+    <div class="main-wrapper" id="app-content">
+        <div class="control-panel">
+            <div class="status-text">
+                DATABASE: <span id="status-display">CHECKING...</span> | 
+                USB: <span id="usb-status" style="color:orange">OFFLINE</span>
+            </div>
+            
+            <div class="btn-grid">
+                <button class="btn-connect" onclick="connectSerial()">Connect USB</button>
+                <button style="background:#555; color:white" onclick="disconnectSerial()">Disconnect</button>
+            </div>
+
+            <div class="group-box" data-title="BMS Operations">
+                <div class="btn-grid">
+                    <button onclick="sendCmd('1')">Battery info</button>
+                    <button onclick="sendCmd('2')">Unseal/FAS</button>
+                    <button onclick="sendCmd('3')">Clear PF/PF2</button>
+                    <button onclick="sendCmd('0')">Safe Seal</button>
+                </div>
+            </div>
+
+            <div class="group-box" data-title="Capacity Modding">
+                <div class="btn-grid">
+                    <button onclick="sendCmd('6')">AUTO-SERVICE</button>
+                    <button onclick="sendCmd('8')">R-LINE CHEM</button>
+                    <button onclick="sendCmd('9')">FACTORY CHEM</button>
+                    <button onclick="sendCmd('4')">Cycle Reset</button>
+                </div>
+                <div style="margin-top: 10px; text-align: center;">
+                    <input type="number" id="manual-mah" placeholder="Enter mAh value">
+                    <button style="width: 48%;" onclick="sendManualCap('5')">Prof v23 Fix</button>
+                    <button style="width: 48%;" onclick="sendManualCap('L')">Legacy v15</button>
+                </div>
+            </div>
+
+            <div id="admin-panel">
+                <p style="font-size:10px; color:red;">ADMIN CONTROLS:</p>
+                <button style="background: green; color:white" onclick="updateDb('active')">FORCE ACTIVATE</button>
+                <button style="background: red; color:white" onclick="updateDb('expired')">FORCE EXPIRE</button>
+            </div>
+        </div>
+
+        <div class="terminal-container">
+            <div class="terminal" id="terminal-log">
+                [SYSTEM] Sid Edition Initialized.<br>
+                [AUTH] Waiting for valid key...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCQmkhNRkn0La54p3EiPtsgriZ0EqwYEes",
+            authDomain: "dji-battery-lab.firebaseapp.com",
+            databaseURL: "https://dji-battery-lab-default-rtdb.firebaseio.com/",
+            projectId: "dji-battery-lab",
+            storageBucket: "dji-battery-lab.firebasestorage.app",
+            messagingSenderId: "999643993740",
+            appId: "1:999643993740:web:0bfe08a9f27eda2d634da9"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let port, writer, reader;
+        let isToolActive = false;
+        let keepReading = true;
+        let activeUserKey = "";
+
+        // Key Check Function
+        function checkKey() {
+            const inputKey = document.getElementById('key-input').value;
+            if(!inputKey) return alert("Enter Key!");
+
+            db.ref('tools/' + inputKey).once('value', (snap) => {
+                const data = snap.val();
+                if(data && data.status === 'active') {
+                    activeUserKey = inputKey;
+                    document.getElementById('login-box').style.display = 'none';
+                    document.getElementById('app-content').classList.add('unlocked');
+                    startRealtimeSync(inputKey);
+                    log("[AUTH] Key Verified. Access Granted.");
+                } else {
+                    alert("Invalid or Expired Key! Contact Sid Andaya.");
+                }
+            });
+        }
+
+        function startRealtimeSync(key) {
+            db.ref('tools/' + key).on('value', (snap) => {
+                const data = snap.val();
+                if(!data || data.status !== 'active') {
+                    alert("Session Expired!");
+                    location.reload();
+                }
+                const display = document.getElementById('status-display');
+                isToolActive = data.status === 'active';
+                display.innerText = data.status.toUpperCase();
+                display.className = isToolActive ? 'active-text' : 'expired-text';
+            });
+        }
+
+        async function connectSerial() {
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 }); 
+                writer = port.writable.getWriter();
+                document.getElementById('usb-status').innerText = "ONLINE";
+                document.getElementById('usb-status').style.color = "#00ff00";
+                log("[USB] Connected.");
+                keepReading = true;
+                readSerial();
+            } catch (e) { log("[ERR] USB Fail: " + e); }
+        }
+
+        async function disconnectSerial() {
+            keepReading = false;
+            if (reader) await reader.cancel();
+            if (writer) writer.releaseLock();
+            if (port) await port.close();
+            document.getElementById('usb-status').innerText = "OFFLINE";
+            log("[USB] Disconnected.");
+        }
+
+        async function sendCmd(cmd) {
+            if (!isToolActive) return alert("SYSTEM LOCKED");
+            if (!writer) return alert("USB OFFLINE");
+            const encoder = new TextEncoder();
+            await writer.write(encoder.encode(cmd + "\n"));
+            log(`[TX] Sent: ${cmd}`);
+        }
+
+        async function sendManualCap(mode) {
+            const val = document.getElementById('manual-mah').value;
+            if (val < 500) return alert("Invalid mAh");
+            await sendCmd(mode);
+            setTimeout(async () => {
+                await writer.write(new TextEncoder().encode(val + "\n"));
+                log(`[TX] mAh: ${val}`);
+            }, 1000);
+        }
+
+        async function readSerial() {
+            while (port.readable && keepReading) {
+                reader = port.readable.getReader();
+                try {
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        log_raw(new TextDecoder().decode(value));
+                    }
+                } catch (e) { break; }
+                finally { reader.releaseLock(); }
+            }
+        }
+
+        function updateDb(status) {
+            if(activeUserKey) db.ref('tools/' + activeUserKey).update({ status: status });
+        }
+
+        function toggleAdmin() {
+            const panel = document.getElementById('admin-panel');
+            panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+        }
+
+        function log(msg) {
+            const term = document.getElementById('terminal-log');
+            term.innerHTML += `<br><span style="color:white">[${new Date().toLocaleTimeString()}]</span> ${msg}`;
+            term.scrollTop = term.scrollHeight;
+        }
+
+        function log_raw(text) {
+            const term = document.getElementById('terminal-log');
+            term.innerHTML += text.replace(/\n/g, "<br>");
+            term.scrollTop = term.scrollHeight;
+        }
+    </script>
+</body>
+</html>
